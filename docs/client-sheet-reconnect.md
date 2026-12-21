@@ -9,25 +9,11 @@ Abas: `meta-leads` (fonte, ~520 linhas) · `Lead Control - Histórico`
 | Etapa | Estado |
 |-------|--------|
 | Código robusto no repo | Feito |
-| `npm run push:dev` | Feito (9:50) — pull de volta confirma `OTHER`, `settledThrough`, `onHourlySweep`, `handleReprocessUnsent` |
-| Histórico na planilha | Ainda **1** linha (origem **Teste**, HTTP 201, endpoint **prod**) — automático não rodou com o código novo |
-| Abrir add-on / Salvar e ativar / Reprocessar 50 | **Pendente** — exige sessão de **editor logado** na planilha |
+| Merge `develop` → `main` + deploy Marketplace PROD | Feito (pelo time) |
+| Histórico na planilha | Ainda **1** linha (origem **Teste**, HTTP 201) — backlog Meta ainda não reprocessado |
+| Abrir add-on / Salvar e ativar / Reprocessar 50 | **Pendente** — precisa de **editor logado** na planilha |
 
-O agente abriu a planilha no browser sem login (`Fazer login` visível; “Ver complementos do documento” desabilitado). Não dá para clicar no painel Lead Control daqui.
-
-## DEV vs Marketplace (importante)
-
-- `push:dev` atualiza só o projeto Apps Script **DEV** (`scriptId` em `.clasp.dev.json`).
-- Clientes com o add-on do **Marketplace** continuam na versão **PROD** até merge em `main` + `clasp deploy` / CI com aprovação.
-- Endpoint `w23kw2bfok.../prod` no histórico só diz que a **API key/URL** são de produção; **não** prova qual implantação do add-on está instalada.
-
-Para validar o código novo **agora** nesta planilha:
-
-1. `npm run open:dev` → no editor Apps Script: **Implantar → Implantações de teste → Instalar** (conta de teste).
-2. Abrir a planilha **logado** com essa conta.
-3. Abrir o add-on pela **barra lateral** (Workspace Add-on; não é o menu Complementos clássico).
-
-Para a planilha do cliente em produção de verdade: PR `develop` → `main` + aprovação do environment prod (não contornar).
+O agente não consegue abrir o painel do add-on sem a sua sessão de editor.
 
 ## Mapeamento obrigatório nesta planilha
 
