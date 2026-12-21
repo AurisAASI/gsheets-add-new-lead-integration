@@ -96,7 +96,9 @@ O trigger `onChange` dispara com append via API. Para testar sem integração re
 - [ ] Linhas históricas não são reenviadas ao ativar
 - [ ] Nova linha com dados completos dispara POST
 - [ ] Linha com campos obrigatórios ausentes é ignorada (log + toast de aviso)
-- [ ] Desativar integração para o envio
+- [ ] Desativar integração para o envio só nesta planilha
+- [ ] Ativar a planilha B não remove os gatilhos da planilha A
+- [ ] Abrir o painel rearma gatilho ausente desta planilha
 - [ ] Reprocessar última linha funciona para debug
 - [ ] Logs visíveis via `npm run logs:dev`
 
@@ -159,7 +161,8 @@ Execução com erro de API:
 | Problema | Solução |
 |----------|---------|
 | `Skipping push` no clasp | Use `clasp -P .clasp.dev.json push --force` |
-| Trigger não dispara | Verifique se integração está ativa e trigger existe em **Acionadores** |
+| Trigger não dispara | Abra o painel nesta planilha (auto-reparo). Confirme **Acionadores** só deste arquivo. Ativar outra planilha não deve apagar estes gatilhos |
+| Passe horário sem planilha | O log `Passe horário sem planilha disponível` indica que o contexto do documento não resolveu o arquivo; não usar `openById` com `spreadsheets.currentonly` |
 | onEdit não funciona com Zapier | Esperado — use onChange (já implementado) |
 | 401 na API | Verifique API Key e endpoint |
 | Reautorização necessária | Abra o add-on pelo menu Extensões e autorize novamente |

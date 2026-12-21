@@ -12,7 +12,8 @@ import {
   onSheetsHomepage,
 } from './ui/homepage';
 import {onChangeHandler, onHourlySweep} from './triggers/onChangeHandler';
-import {setupAllIntegrationTriggers} from './triggers/triggerManager';
+import {ensureIntegrationArmed} from './triggers/triggerManager';
+import {resolveSpreadsheet} from './triggers/spreadsheetContext';
 
 declare const globalThis: Record<string, unknown>;
 
@@ -21,10 +22,10 @@ function onInstall(_e: GoogleAppsScript.Events.SheetsOnOpen): void {
     const config = getConfig();
     if (config.enabled && isConfigComplete(config)) {
       ensureHistorySheet();
-      const ok = setupAllIntegrationTriggers();
+      const armed = ensureIntegrationArmed(resolveSpreadsheet() || undefined);
       logInfo(
           'install',
-          ok ?
+          armed.ok ?
             'onInstall concluído | triggers onChange + horário configurados' :
             'onInstall concluído | falha ao configurar triggers',
       );

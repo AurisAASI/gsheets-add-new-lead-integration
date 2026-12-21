@@ -34,7 +34,7 @@ import {
 } from './cursor';
 import {decideIncompleteRow, lastNDataRows, selectUnsentRows} from './rowOutcome';
 
-const LOCK_TIMEOUT_MS = 30000;
+const LOCK_TIMEOUT_MS = 8000;
 
 export interface ProcessSummary {
   sent: number;
@@ -60,11 +60,23 @@ function emptySummary(settledThrough: number): ProcessSummary {
   };
 }
 
-function withDocumentLock<T>(fn: () => T): T {
-  const lock = LockService.getDocumentLock();
+function withDocumentLock<T>(fn: () => T): T | null {
+  let lock: GoogleAppsScript.Lock.Lock | null = null;
+  try {
+    lock = LockService.getDocumentLock();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logWarn('onChange', `Lock do documento indisponível | ${message}`);
+    return null;
+  }
+  if (!lock) {
+    logWarn('onChange', 'Lock do documento indisponível');
+    return null;
+  }
   const acquired = lock.tryLock(LOCK_TIMEOUT_MS);
   if (!acquired) {
-    throw new Error('Não foi possível obter lock do documento (timeout).');
+    logWarn('onChange', 'Lock do documento ocupado — passe adiado');
+    return null;
   }
   try {
     return fn();
@@ -128,7 +140,7 @@ export function processPendingRows(
     origin: RequestLogOrigin = 'Automático',
     options: {onlyRows?: number[]} = {},
 ): ProcessSummary {
-  return withDocumentLock(() => {
+  const locked = withDocumentLock(() => {
     const config = getConfig();
     if (!config.enabled && origin === 'Automático') {
       return emptySummary(config.settledThrough);
@@ -292,6 +304,18 @@ export function processPendingRows(
 
     return summary;
   });
+  if (locked) {
+    return locked;
+  }
+  let settledThrough = 0;
+  try {
+    settledThrough = getSyncCursor().settledThrough;
+  } catch {
+    settledThrough = 0;
+  }
+  const skipped = emptySummary(settledThrough);
+  skipped.pending = 1;
+  return skipped;
 }
 
 /**
@@ -303,7 +327,7 @@ export function processSpecificRow(
     spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet | undefined,
     origin: RequestLogOrigin,
 ): {success: boolean; message: string; outcome?: SendLeadResult['outcome']} {
-  return withDocumentLock(() => {
+  const locked = withDocumentLock(() => {
     const config = getConfig();
     const sheet = getConfiguredSheet(spreadsheet);
     if (!sheet) {
@@ -368,6 +392,13 @@ export function processSpecificRow(
       outcome: result.outcome,
     };
   });
+  if (locked) {
+    return locked;
+  }
+  return {
+    success: false,
+    message: 'Processamento ocupado. Tente novamente em instantes.',
+  };
 }
 
 export function processLastRow(

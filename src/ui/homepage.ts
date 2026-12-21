@@ -1,5 +1,6 @@
 import {
   DocumentPropertiesUnavailableError,
+  getArmStateSafe,
   getConfig,
   initializeSettledThrough,
   isColumnMappingComplete,
@@ -20,7 +21,11 @@ import {
   handleReprocessUnsent as runReprocessUnsent,
   processLastRow,
 } from '../triggers/onChangeHandler';
+import {describeIntegrationHealth} from '../triggers/health';
+import {resolveSpreadsheet} from '../triggers/spreadsheetContext';
 import {
+  ensureIntegrationArmed,
+  inspectSpreadsheetTriggers,
   removeAllIntegrationTriggers,
   setupAllIntegrationTriggers,
 } from '../triggers/triggerManager';
@@ -126,7 +131,27 @@ function formatLatestSendStatus(): string {
     return 'Último envio: nenhum ainda.';
   }
   const httpPart = latest.statusCode !== '' ? ` (HTTP ${latest.statusCode})` : '';
-  return `Último envio: ${latest.result} às ${latest.timestamp}${httpPart}`;
+  return `Último envio: ${latest.origin} · ${latest.result} às ${latest.timestamp}${httpPart}`;
+}
+
+let lastEnsureRepaired = false;
+let lastEnsureError = '';
+
+function refreshArmStateForHomepage(): void {
+  lastEnsureRepaired = false;
+  lastEnsureError = '';
+  const config = getConfig();
+  if (!config.enabled || !isConfigComplete(config)) {
+    return;
+  }
+  const spreadsheet = resolveSpreadsheet();
+  if (!spreadsheet) {
+    lastEnsureError = 'Planilha indisponível para conferir os gatilhos.';
+    return;
+  }
+  const armed = ensureIntegrationArmed(spreadsheet);
+  lastEnsureRepaired = armed.repaired;
+  lastEnsureError = armed.error;
 }
 
 function buildIntroSection(): GoogleAppsScript.Card_Service.CardSection {
@@ -144,28 +169,32 @@ function buildStatusSection(
     config: IntegrationConfig,
 ): GoogleAppsScript.Card_Service.CardSection {
   const section = CardService.newCardSection().setHeader('Status');
+  const spreadsheet = resolveSpreadsheet();
+  const triggerHealth = spreadsheet ?
+    inspectSpreadsheetTriggers(spreadsheet) :
+    {changePresent: false, hourlyPresent: false, changeUid: '', hourlyUid: ''};
+  const armState = getArmStateSafe();
+  const health = describeIntegrationHealth({
+    enabled: config.enabled,
+    changePresent: triggerHealth.changePresent,
+    hourlyPresent: triggerHealth.hourlyPresent,
+    repairedNow: lastEnsureRepaired,
+    armError: lastEnsureError || armState.lastTriggerError,
+  });
 
-  if (config.enabled) {
-    section.addWidget(
-        CardService.newDecoratedText()
-            .setTopLabel('Integração ativa')
-            .setText('Novas linhas serão enviadas automaticamente para o Lead Control.')
-            .setWrapText(true)
-            .setStartIcon(
-                CardService.newIconImage().setIcon(CardService.Icon.STAR),
-            ),
-    );
-  } else {
-    section.addWidget(
-        CardService.newDecoratedText()
-            .setTopLabel('Integração inativa')
-            .setText('Configure e clique em Salvar e ativar para começar.')
-            .setWrapText(true)
-            .setStartIcon(
-                CardService.newIconImage().setIcon(CardService.Icon.CLOCK),
-            ),
-    );
-  }
+  const statusIcon = health.kind === 'armed' || health.kind === 'repaired' ?
+    CardService.Icon.STAR :
+    CardService.Icon.CLOCK;
+
+  section.addWidget(
+      CardService.newDecoratedText()
+          .setTopLabel(health.topLabel)
+          .setText(health.detail)
+          .setWrapText(true)
+          .setStartIcon(
+              CardService.newIconImage().setIcon(statusIcon),
+          ),
+  );
 
   const credentialsText = isConfigComplete(config) ?
     'Credenciais: preenchidas' :
@@ -175,10 +204,24 @@ function buildStatusSection(
     `Cursor settledThrough: ${config.settledThrough}` :
     'Nenhuma linha processada ainda.';
 
+  const triggerText = config.enabled ?
+    `Gatilhos: onChange ${triggerHealth.changePresent ? 'ok' : 'ausente'} · ` +
+      `horário ${triggerHealth.hourlyPresent ? 'ok' : 'ausente'}` :
+    'Gatilhos: integração inativa';
+
+  const sweepText = armState.lastSweepAt ?
+    `Último passe horário: ${armState.lastSweepAt}` :
+    'Último passe horário: ainda não registrado.';
+
+  const errorText = (lastEnsureError || armState.lastTriggerError) ?
+    `Último erro de gatilho: ${lastEnsureError || armState.lastTriggerError}` :
+    'Último erro de gatilho: nenhum.';
+
   section.addWidget(
       CardService.newDecoratedText()
           .setText(
-              `${credentialsText}\n${lastProcessedText}\n${formatLatestSendStatus()}`,
+              `${credentialsText}\n${lastProcessedText}\n${formatLatestSendStatus()}\n` +
+              `${triggerText}\n${sweepText}\n${errorText}`,
           )
           .setWrapText(true)
           .setStartIcon(
@@ -420,9 +463,13 @@ export function buildHomepageCard(
 ): GoogleAppsScript.Card_Service.Card {
   const config = resolveDisplayConfig(overrides);
 
-  // Provision history sheet for already-configured spreadsheets after add-on update.
+  // Provision history sheet and rearm missing triggers after add-on update.
   if (config.enabled && isConfigComplete(config)) {
     ensureHistorySheet();
+    refreshArmStateForHomepage();
+  } else {
+    lastEnsureRepaired = false;
+    lastEnsureError = '';
   }
 
   return CardService.newCardBuilder()
@@ -560,7 +607,7 @@ export function handleSaveConfiguration(
     }
 
     ensureHistorySheet();
-    const spreadsheet = getActiveSpreadsheetSafe();
+    const spreadsheet = resolveSpreadsheet();
     const triggerOk = setupAllIntegrationTriggers(spreadsheet || undefined);
     if (!triggerOk) {
       saveConfig({enabled: false});
@@ -614,7 +661,7 @@ export function handleSaveConfiguration(
 export function handleDisableIntegration(): GoogleAppsScript.Card_Service.ActionResponse {
   try {
     saveConfig({enabled: false});
-    removeAllIntegrationTriggers();
+    removeAllIntegrationTriggers(resolveSpreadsheet() || undefined);
     logInfo('ui', 'Integração desativada pelo usuário');
     showInfoToast('Integração desativada.');
 
@@ -677,7 +724,7 @@ export function handleReprocessLastRow(): GoogleAppsScript.Card_Service.ActionRe
       return notificationResponse('Configure a integração antes de reprocessar.');
     }
 
-    const spreadsheet = getActiveSpreadsheetSafe();
+    const spreadsheet = resolveSpreadsheet();
     if (!spreadsheet) {
       return notificationResponse('Abra o add-on a partir de uma planilha para reprocessar.');
     }
@@ -767,7 +814,7 @@ export function handleOpenHistory(): GoogleAppsScript.Card_Service.ActionRespons
       return notificationResponse('Não foi possível abrir a aba de histórico.');
     }
 
-    const spreadsheet = getActiveSpreadsheetSafe();
+    const spreadsheet = resolveSpreadsheet();
     if (!spreadsheet) {
       return notificationResponse(
           'Abra o add-on a partir de uma planilha para ver o histórico.',

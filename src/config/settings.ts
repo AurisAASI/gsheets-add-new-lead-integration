@@ -13,6 +13,7 @@ import {
   IntegrationConfig,
   PROPERTY_KEYS,
   REQUIRED_COLUMN_FIELDS,
+  USER_HOURLY_UID_PREFIX,
 } from '../types';
 
 export class DocumentPropertiesUnavailableError extends Error {
@@ -187,6 +188,89 @@ export function saveSyncCursor(cursor: SyncCursor): void {
     [PROPERTY_KEYS.OPEN_ROWS]: JSON.stringify(cursor.openRows),
     [PROPERTY_KEYS.LAST_PROCESSED_ROW]: String(cursor.settledThrough),
   });
+}
+
+export interface ArmState {
+  spreadsheetId: string;
+  hourlyTriggerUid: string;
+  changeTriggerUid: string;
+  lastArmedAt: string;
+  lastSweepAt: string;
+  lastTriggerError: string;
+}
+
+export function getArmState(): ArmState {
+  const props = getDocumentPropertiesOrThrow();
+  return {
+    spreadsheetId: props.getProperty(PROPERTY_KEYS.SPREADSHEET_ID) || '',
+    hourlyTriggerUid: props.getProperty(PROPERTY_KEYS.HOURLY_TRIGGER_UID) || '',
+    changeTriggerUid: props.getProperty(PROPERTY_KEYS.CHANGE_TRIGGER_UID) || '',
+    lastArmedAt: props.getProperty(PROPERTY_KEYS.LAST_ARMED_AT) || '',
+    lastSweepAt: props.getProperty(PROPERTY_KEYS.LAST_SWEEP_AT) || '',
+    lastTriggerError: props.getProperty(PROPERTY_KEYS.LAST_TRIGGER_ERROR) || '',
+  };
+}
+
+export function saveArmState(partial: Partial<ArmState>): ArmState {
+  const props = getDocumentPropertiesOrThrow();
+  const current = getArmState();
+  const next: ArmState = {...current, ...partial};
+  props.setProperties({
+    [PROPERTY_KEYS.SPREADSHEET_ID]: next.spreadsheetId,
+    [PROPERTY_KEYS.HOURLY_TRIGGER_UID]: next.hourlyTriggerUid,
+    [PROPERTY_KEYS.CHANGE_TRIGGER_UID]: next.changeTriggerUid,
+    [PROPERTY_KEYS.LAST_ARMED_AT]: next.lastArmedAt,
+    [PROPERTY_KEYS.LAST_SWEEP_AT]: next.lastSweepAt,
+    [PROPERTY_KEYS.LAST_TRIGGER_ERROR]: next.lastTriggerError,
+  });
+  return getArmState();
+}
+
+export function saveArmStateSafe(partial: Partial<ArmState>): void {
+  try {
+    saveArmState(partial);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logWarn('config', `Falha ao gravar estado de armação | ${message}`);
+  }
+}
+
+export function getArmStateSafe(): ArmState {
+  try {
+    return getArmState();
+  } catch {
+    return {
+      spreadsheetId: '',
+      hourlyTriggerUid: '',
+      changeTriggerUid: '',
+      lastArmedAt: '',
+      lastSweepAt: '',
+      lastTriggerError: '',
+    };
+  }
+}
+
+export function readUserHourlyUid(spreadsheetId: string): string {
+  try {
+    const userProps = PropertiesService.getUserProperties();
+    return userProps.getProperty(`${USER_HOURLY_UID_PREFIX}${spreadsheetId}`) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveUserHourlyUid(spreadsheetId: string, uid: string): void {
+  try {
+    const userProps = PropertiesService.getUserProperties();
+    if (!uid) {
+      userProps.deleteProperty(`${USER_HOURLY_UID_PREFIX}${spreadsheetId}`);
+      return;
+    }
+    userProps.setProperty(`${USER_HOURLY_UID_PREFIX}${spreadsheetId}`, uid);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logWarn('config', `Falha ao gravar UID horário do usuário | ${message}`);
+  }
 }
 
 export function saveConfig(

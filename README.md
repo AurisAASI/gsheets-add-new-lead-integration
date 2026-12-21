@@ -6,6 +6,7 @@ Google Workspace Add-on para Planilhas que envia automaticamente novos leads par
 
 - Configuração via painel do add-on (API Endpoint, API Key, Company ID, nome da aba)
 - Detecção automática de novas linhas via trigger `onChange` (compatível com integrações via API)
+- Gatilhos isolados por planilha, com auto-reparo ao abrir o painel
 - Mapeamento de colunas da planilha para o payload da API Lead Control
 - Ambientes de desenvolvimento e produção separados (clasp)
 - Documentação completa em [`docs/`](docs/README.md)

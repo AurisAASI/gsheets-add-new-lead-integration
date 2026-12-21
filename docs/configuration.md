@@ -87,6 +87,7 @@ O painel do add-on mostra um resumo do **último envio** na seção Status. Use 
 4. O resultado é registrado na aba **Lead Control - Histórico**
 5. Uma notificação aparece na planilha confirmando o envio ou informando erros
 6. A cada hora, um passe de segurança revisa linhas ainda pendentes
+7. Se os gatilhos desta planilha sumirem, abrir o painel do add-on rearma só este arquivo
 
 Linhas incompletas ficam pendentes por alguns minutos; linhas completas abaixo delas **não** ficam bloqueadas. Erros permanentes de uma linha (ex.: telefone inválido) não travam as seguintes.
 
@@ -94,9 +95,9 @@ Linhas incompletas ficam pendentes por alguns minutos; linhas completas abaixo d
 
 | Botão | Função |
 |-------|--------|
-| **Salvar e ativar** | Salva credenciais, mapeamento, ativa onChange + passe horário e cria a aba de histórico |
+| **Salvar e ativar** | Salva credenciais, mapeamento, ativa onChange + passe horário desta planilha e cria a aba de histórico |
 | **Atualizar colunas** | Recarrega os cabeçalhos da planilha nos dropdowns |
-| **Desativar integração** | Para o envio automático e remove os triggers |
+| **Desativar integração** | Para o envio automático e remove os gatilhos só desta planilha |
 | **Testar envio (última linha)** | Envia manualmente a última linha (diagnóstico; não prova o gatilho) |
 | **Reprocessar última linha** | Reenvia a última linha |
 | **Reprocessar não enviados (50)** | Rede de segurança: reenvia até 50 linhas recentes que ainda não estão como Sucesso/Duplicado |
@@ -106,7 +107,9 @@ Linhas incompletas ficam pendentes por alguns minutos; linhas completas abaixo d
 
 | Sintoma | Possível causa | Ação |
 |---------|---------------|------|
-| Leads não são enviados | Integração desativada ou trigger ausente | Abra o add-on e clique em Salvar e ativar |
+| Leads não são enviados | Integração desativada ou trigger ausente | Abra o add-on nesta planilha (o painel rearma os gatilhos) e confira o Status: **Ativa e armada** |
+| Painel diz ativa, mas o Status mostra gatilho ausente | Gatilho desta planilha caiu | Abra o painel; se continuar, clique em Salvar e ativar |
+| Várias planilhas na mesma conta | Cada arquivo tem os próprios gatilhos | Ativar ou desativar uma planilha não deve desligar as outras. Limite: cerca de 10 planilhas armadas por conta |
 | Erro de campos ausentes | Mapeamento incorreto ou dados vazios | Verifique mapeamento e conteúdo da linha; confira a aba de histórico |
 | Dropdowns vazios | Aba sem cabeçalhos na linha 1 | Confira a aba selecionada e a linha 1; clique em Atualizar colunas |
 | Erro 401/403 na API | Chave de API incorreta | Veja a aba **Lead Control - Histórico** e confira credenciais no [Lead Control](https://app.leadcontrol.ia.br) |
