@@ -62,7 +62,19 @@ export const PROPERTY_KEYS = {
   SETTLED_THROUGH: 'settledThrough',
   OPEN_ROWS: 'openRows',
   COLUMN_MAPPINGS: 'columnMappings',
+  SPREADSHEET_ID: 'spreadsheetId',
+  HOURLY_TRIGGER_UID: 'hourlyTriggerUid',
+  CHANGE_TRIGGER_UID: 'changeTriggerUid',
+  LAST_ARMED_AT: 'lastArmedAt',
+  LAST_SWEEP_AT: 'lastSweepAt',
+  LAST_TRIGGER_ERROR: 'lastTriggerError',
 } as const;
+
+export const CHANGE_HANDLER_NAME = 'onChangeHandler';
+export const HOURLY_HANDLER_NAME = 'onHourlySweep';
+
+/** UserProperties prefix: hourly trigger UID keyed by spreadsheet ID. */
+export const USER_HOURLY_UID_PREFIX = 'hourlyUid:';
 
 export interface LeadPayload {
   fullName: string;

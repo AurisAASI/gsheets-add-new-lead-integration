@@ -8,7 +8,7 @@
     "build": "node scripts/build.mjs",
     "lint": "eslint src/",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/sync.test.ts",
+    "test": "tsx --test test/sync.test.ts test/triggers.test.ts",
     "verify": "npm test && npm run build && node scripts/verify-build.mjs",
     "push:dev": "npm run verify && clasp -P .clasp.dev.json push",
     "push:prod": "npm run verify && clasp -P .clasp.prod.json push",

@@ -66,13 +66,17 @@ src/
 │   ├── logger.ts
 │   └── requestLog.ts
 ├── triggers/
-│   ├── triggerManager.ts   # onChange + hourly
+│   ├── triggerManager.ts   # onChange + hourly por planilha
+│   ├── triggerScope.ts     # Predicados puros de escopo
+│   ├── health.ts           # Estado real do painel
+│   ├── spreadsheetContext.ts
 │   └── onChangeHandler.ts  # Espera quieta + handlers
 └── ui/
     ├── homepage.ts
     └── notifications.ts
 test/
-└── sync.test.ts            # node:test (funções puras)
+├── sync.test.ts            # node:test (funções puras)
+└── triggers.test.ts        # escopo de gatilho, health, espera quieta
 ```
 
 ## Persistência de configuração
@@ -90,6 +94,12 @@ Cada planilha armazena a configuração em `PropertiesService.getDocumentPropert
 | `openRows` | JSON | Mapa de linhas abertas / fechadas fora de ordem |
 | `lastProcessedRow` | number | Espelho legado de `settledThrough` (compat UI) |
 | `columnMappings` | JSON | Mapeamento de colunas |
+| `spreadsheetId` | string | ID desta planilha |
+| `hourlyTriggerUid` | string | UID do gatilho horário desta planilha |
+| `changeTriggerUid` | string | UID do gatilho onChange desta planilha |
+| `lastArmedAt` | string | Última armação bem-sucedida |
+| `lastSweepAt` | string | Último passe horário |
+| `lastTriggerError` | string | Último erro de gatilho |
 
 Na primeira leitura, se DocumentProperties estiver vazio e existir config antiga em UserProperties, ela é copiada uma vez para o documento.
 
@@ -103,15 +113,19 @@ TypeScript em `src/` é compilado com esbuild para `dist/Code.js`. Testes: `npm 
 
 ## Proteções
 
-- **Espera quieta** (~8s, teto ~20s, token no CacheService): vários writes da mesma linha viram um único passe
+- **Espera quieta** (~3s, teto ~8s, token no CacheService): vários writes da mesma linha viram um único passe
 - **`OTHER` aceito**: escritas via Sheets API não são descartadas
 - **Cursor `settledThrough` / `openRows`**: linha incompleta não queima o cursor; 400 fecha só aquela linha; 401/403 para o lote; 5xx/rede ficam em retry
 - **Grace de 3 min** para campos obrigatórios vazios antes de Ignorado
-- **Passe horário** (`onHourlySweep`): rede de segurança (mínimo 1h no add-on)
+- **Passe horário** (`onHourlySweep`): rede de segurança (mínimo 1h no add-on); resolve a planilha pelo contexto do documento, sem `openById`
+- **Gatilhos por planilha**: ativar ou desativar um arquivo não apaga os gatilhos de outras planilhas da mesma conta
+- **Auto-reparo** (`ensureIntegrationArmed`): ao abrir o painel, no install e no passe horário, recria só os gatilhos faltantes desta planilha
 - **`UrlFetchApp.fetchAll`**: lotes de até 20 POSTs
-- **LockService**: serializa o processamento
+- **LockService**: serializa o processamento; se o lock estiver ocupado, o passe é adiado sem derrubar o gatilho
+- **Handlers sem throw**: falha de gatilho grava `lastTriggerError` e não relança
 - **DocumentProperties obrigatório**: evita painel ativo com gatilho lendo config vazia
 - **Reautorização**: grava aviso no histórico (no máx. 1/h) e para o sync até Extensões → Lead Control
+- **Cota**: cerca de 10 planilhas armadas por conta Google neste add-on (2 gatilhos cada, teto de 20)
 
 ## Funções globais expostas
 

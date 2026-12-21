@@ -1,4 +1,4 @@
-import {getConfig} from '../config/settings';
+import {getConfig, saveArmStateSafe} from '../config/settings';
 import {logError, logInfo, logWarn} from '../logging/logger';
 import {
   appendRequestLog,
@@ -30,24 +30,15 @@ import {
   showSuccessToast,
   showWarningToast,
 } from '../ui/notifications';
-import {ensureAuthorization} from './triggerManager';
+import {resolveSpreadsheet} from './spreadsheetContext';
+import {
+  ensureAuthorization,
+  ensureIntegrationArmed,
+} from './triggerManager';
 
 function getDocumentCacheSafe(): GoogleAppsScript.Cache.Cache | null {
   try {
     return CacheService.getDocumentCache();
-  } catch {
-    return null;
-  }
-}
-
-function resolveSpreadsheet(
-    e?: GoogleAppsScript.Events.SheetsOnChange,
-): GoogleAppsScript.Spreadsheet.Spreadsheet | null {
-  if (e && e.source) {
-    return e.source;
-  }
-  try {
-    return SpreadsheetApp.getActiveSpreadsheet();
   } catch {
     return null;
   }
@@ -58,6 +49,29 @@ function sleepMs(ms: number): void {
     return;
   }
   Utilities.sleep(ms);
+}
+
+function recordTriggerFailure(
+    spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet | null,
+    message: string,
+): void {
+  saveArmStateSafe({lastTriggerError: message});
+  if (!spreadsheet) {
+    return;
+  }
+  try {
+    appendRequestLog({
+      origin: 'Automático',
+      row: '',
+      name: '',
+      result: 'Erro',
+      statusCode: '',
+      message,
+      endpoint: '',
+    }, spreadsheet);
+  } catch {
+    // History is best-effort; trigger must not throw.
+  }
 }
 
 function recordAuthRequiredOnce(
@@ -165,9 +179,11 @@ export function processLastRow(
 }
 
 export function onHourlySweep(): void {
+  let spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
   try {
+    spreadsheet = resolveSpreadsheet();
     if (!ensureAuthorization()) {
-      recordAuthRequiredOnce(resolveSpreadsheet());
+      recordAuthRequiredOnce(spreadsheet);
       logWarn('onChange', 'Passe horário interrompido — reautorização necessária');
       return;
     }
@@ -178,18 +194,27 @@ export function onHourlySweep(): void {
       return;
     }
 
-    const spreadsheet = resolveSpreadsheet();
     if (!spreadsheet) {
-      logWarn('onChange', 'Passe horário sem planilha disponível');
+      const message = 'Passe horário sem planilha disponível';
+      logWarn('onChange', message);
+      saveArmStateSafe({lastTriggerError: message});
       return;
     }
 
     const summary = processPendingRows(spreadsheet, 'Automático');
     logInfo('onChange', `Passe horário | ${formatBatchSummary(summary)}`);
+    ensureIntegrationArmed(spreadsheet);
+    saveArmStateSafe({
+      lastSweepAt: new Date().toISOString(),
+      lastTriggerError: '',
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError('onChange', 'Exceção no passe horário', message);
-    throw error;
+    recordTriggerFailure(
+        spreadsheet,
+        `Falha no passe horário: ${message}`,
+    );
   }
 }
 
@@ -199,8 +224,9 @@ export function handleReprocessUnsent(): ProcessSummary {
 }
 
 export function onChangeHandler(e: GoogleAppsScript.Events.SheetsOnChange): void {
+  let spreadsheet: GoogleAppsScript.Spreadsheet.Spreadsheet | null = null;
   try {
-    const spreadsheet = resolveSpreadsheet(e);
+    spreadsheet = resolveSpreadsheet(e);
     const config = getConfig();
 
     logInfo(
@@ -239,7 +265,9 @@ export function onChangeHandler(e: GoogleAppsScript.Events.SheetsOnChange): void
     }
 
     if (!spreadsheet) {
-      logError('onChange', 'Planilha do evento indisponível (e.source)');
+      const message = 'Planilha do evento indisponível (e.source)';
+      logError('onChange', message);
+      saveArmStateSafe({lastTriggerError: message});
       return;
     }
 
@@ -260,6 +288,9 @@ export function onChangeHandler(e: GoogleAppsScript.Events.SheetsOnChange): void
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError('onChange', 'Exceção não tratada', message);
-    throw error;
+    recordTriggerFailure(
+        spreadsheet,
+        `Falha no envio automático: ${message}`,
+    );
   }
 }

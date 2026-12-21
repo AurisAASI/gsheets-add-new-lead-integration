@@ -28,10 +28,14 @@ Google Workspace Add-on for Google Sheets that automatically sends new lead rows
 | `src/sync/*` | Pure sync logic + `processPendingRows` engine |
 | `src/logging/logger.ts` | Stackdriver / Executions logging |
 | `src/logging/requestLog.ts` | History sheet (batch append) |
-| `src/triggers/triggerManager.ts` | Create/delete onChange + hourly triggers |
+| `src/triggers/triggerManager.ts` | Create/delete onChange + hourly triggers scoped to the current spreadsheet |
+| `src/triggers/triggerScope.ts` | Pure helpers: change trigger belongs to spreadsheet; hourly delete only by stored UID |
+| `src/triggers/health.ts` | Homepage health: armed / repaired / arm_failed |
+| `src/triggers/spreadsheetContext.ts` | Resolve spreadsheet without openById |
 | `src/triggers/onChangeHandler.ts` | Quiet-period token wait + handlers |
 | `src/ui/homepage.ts` | CardService config UI + action handlers |
 | `test/sync.test.ts` | Pure-function tests |
+| `test/triggers.test.ts` | Trigger scope, health, quiet-period limits |
 | `scripts/build.mjs` | esbuild + copy appsscript.json to dist |
 | `scripts/verify-build.mjs` | Verify exported global functions exist in bundle |
 
@@ -41,23 +45,26 @@ Google Workspace Add-on for Google Sheets that automatically sends new lead rows
 2. **Never hardcode** API keys, endpoints, or company IDs — only DocumentProperties
 3. **Global functions** MUST be assigned to `globalThis` in `main.ts`
 4. **Cursor** is `settledThrough` + `openRows` (migrate from legacy `lastProcessedRow`)
-5. **Installable triggers** must be created with `ScriptApp.newTrigger`
+5. **Installable triggers** must be created with `ScriptApp.newTrigger`, scoped to the current spreadsheet (`getUserTriggers` / `getTriggerSourceId` for onChange; stored UID for hourly). Never delete another spreadsheet's triggers via unfiltered `getProjectTriggers`.
 6. **`clasp push` ≠ deploy** — Marketplace users see `clasp deploy` versions
 7. **Required API fields:** `fullName`, `phone`, `city`, `companyID`, `source`
 8. **Column mapping** is case-insensitive
 9. **409 already exists** closes the row as Duplicado (idempotent)
 10. **Never monitor `Lead Control - Histórico`** as the source sheet
 11. **Single engine** `processPendingRows` for onChange, hourly, and reprocess-50
-12. **Quiet token wait** (~8s) — never drop subsequent events without a later pass
+12. **Quiet token wait** (~3s, max 8s) — never drop subsequent events without a later pass
 13. **Incomplete rows** stay pending for 3 minutes before Ignorado; do not block complete rows below
 14. **400** closes that row and continues; **401/403** stop the batch; **5xx/0** retry
+15. **Trigger handlers must not throw** — log, persist `lastTriggerError`, keep the trigger alive
+16. **Self-heal** missing triggers for the current spreadsheet on homepage, install, and hourly sweep
+17. **Do not use `openById`** while the manifest stays on `spreadsheets.currentonly`
 
 ## Data flow
 
 ```
 External integration → Sheets API append row
   → onChange (EDIT | INSERT_ROW | OTHER)
-  → set quiet token → sleep ~8s → owner processes
+  → set quiet token → sleep ~3s → owner processes
   → processPendingRows (document lock)
   → map + sanitize → fetchAll POST
   → appendRequestLogBatch → save settledThrough/openRows

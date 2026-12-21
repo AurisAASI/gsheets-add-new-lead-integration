@@ -1,8 +1,8 @@
 /** Quiet wait after spreadsheet writes settle (ms). */
-export const QUIET_WAIT_MS = 8000;
+export const QUIET_WAIT_MS = 3000;
 
 /** Max total wait before forcing a process pass (ms). */
-export const QUIET_MAX_WAIT_MS = 20000;
+export const QUIET_MAX_WAIT_MS = 8000;
 
 /**
  * Returns true when this execution still owns the quiet token
